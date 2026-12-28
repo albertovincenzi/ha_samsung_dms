@@ -101,7 +101,15 @@
         "name": "Setpoint"
       },
       "operating_mode": {
-        "name": "Operating mode"
+        "name": "Operating mode",
+        "state": {
+          "auto": "Auto",
+          "cool": "Cool",
+          "dry": "Dry",
+          "fan": "Fan",
+          "heat": "Heat",
+          "off": "Off"
+        }
       },
       "outside_temperature": {
         "name": "Outside temperature"
@@ -147,6 +155,76 @@
           "alert": "Alert"
         }
       }
+    },
+    "button": {
+      "reset_filter": {
+        "name": "Reset filter"
+      }
+    },
+    "select": {
+      "dx_mode": {
+        "name": "DX coil mode",
+        "state": {
+          "auto": "Auto",
+          "cool": "Cool",
+          "heat": "Heat",
+          "off": "Off"
+        }
+      },
+      "mode_limit": {
+        "name": "Mode limit",
+        "state": {
+          "cool": "Cool only",
+          "heat": "Heat only",
+          "none": "No limits"
+        }
+      }
+    },
+    "fan": {
+      "erv": {
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "auto": "Auto",
+              "erv": "Heat exchange",
+              "normal": "Bypass",
+              "sleep": "Sleep"
+            }
+          }
+        }
+      }
+    }
+  },
+  "services": {
+    "set_use_limit": {
+      "name": "Set guest use-limit",
+      "description": "Restricts the temperature range a guest's wall remote may set on the target indoor units. Cool fields bound cooling mode, heat fields bound heating mode. Omitted fields stay unchanged.",
+      "fields": {
+        "cool_min": {
+          "name": "Cool min",
+          "description": "Lowest cooling setpoint a guest may set."
+        },
+        "cool_max": {
+          "name": "Cool max",
+          "description": "Highest cooling setpoint a guest may set."
+        },
+        "heat_min": {
+          "name": "Heat min",
+          "description": "Lowest heating setpoint a guest may set."
+        },
+        "heat_max": {
+          "name": "Heat max",
+          "description": "Highest heating setpoint a guest may set."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "command_failed": {
+      "message": "Could not send the command to the DMS: {error}"
+    },
+    "invalid_limits": {
+      "message": "The minimum ({min}) must not be higher than the maximum ({max})."
     }
   }
 }

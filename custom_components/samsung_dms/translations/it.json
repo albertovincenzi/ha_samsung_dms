@@ -1,0 +1,230 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Samsung DMS",
+        "description": "Collega il controller locale Samsung DMS2.5.",
+        "data": {
+          "host": "Host o indirizzo IP",
+          "username": "Nome utente",
+          "password": "Password",
+          "verify_ssl": "Verifica il certificato SSL"
+        },
+        "data_description": {
+          "host": "Per esempio 192.168.1.100",
+          "verify_ssl": "Lascia spento: il DMS usa un certificato autofirmato."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Samsung DMS",
+        "description": "Le credenziali del DMS {host} non sono più valide. Inserisci nome utente e password attuali.",
+        "data": {
+          "username": "Nome utente",
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Connessione al DMS non riuscita.",
+      "invalid_auth": "Nome utente o password non validi.",
+      "unknown": "Errore imprevisto."
+    },
+    "abort": {
+      "already_configured": "Questo DMS è già configurato.",
+      "reauth_successful": "Nuova autenticazione riuscita."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Opzioni Samsung DMS",
+        "data": {
+          "scan_interval": "Intervallo di lettura (secondi)"
+        },
+        "data_description": {
+          "scan_interval": "Ogni quanto leggere il DMS (10–600 s). Un valore basso aggiorna prima ma carica di più il controller."
+        }
+      }
+    }
+  },
+  "entity": {
+    "climate": {
+      "space_heating": {
+        "name": "Riscaldamento"
+      }
+    },
+    "switch": {
+      "remote_lock": {
+        "name": "Blocco telecomando"
+      }
+    },
+    "binary_sensor": {
+      "scheduled": {
+        "name": "Programmato"
+      },
+      "fault": {
+        "name": "Guasto"
+      },
+      "filter": {
+        "name": "Filtro"
+      },
+      "compressor": {
+        "name": "Compressore"
+      },
+      "communication_error": {
+        "name": "Errore di comunicazione"
+      },
+      "maintenance": {
+        "name": "Manutenzione richiesta"
+      }
+    },
+    "sensor": {
+      "power": {
+        "name": "Potenza"
+      },
+      "energy": {
+        "name": "Energia"
+      },
+      "co2": {
+        "name": "CO2"
+      },
+      "outdoor_temperature": {
+        "name": "Temperatura esterna"
+      },
+      "air_temperature": {
+        "name": "Temperatura aria"
+      },
+      "intake_temperature": {
+        "name": "Temperatura aria in ingresso"
+      },
+      "setpoint": {
+        "name": "Setpoint"
+      },
+      "operating_mode": {
+        "name": "Modalità",
+        "state": {
+          "auto": "Auto",
+          "cool": "Raffreddamento",
+          "dry": "Deumidificazione",
+          "fan": "Ventilazione",
+          "heat": "Riscaldamento",
+          "off": "Spento"
+        }
+      },
+      "outside_temperature": {
+        "name": "Temperatura esterna"
+      },
+      "discharge_temperature": {
+        "name": "Temperatura di mandata compressore"
+      },
+      "ipm_temperature": {
+        "name": "Temperatura inverter (IPM)"
+      },
+      "compressor_current": {
+        "name": "Corrente compressore"
+      },
+      "compressor_frequency": {
+        "name": "Frequenza compressore"
+      },
+      "high_pressure": {
+        "name": "Alta pressione"
+      },
+      "low_pressure": {
+        "name": "Bassa pressione"
+      },
+      "compressor_hours": {
+        "name": "Ore di funzionamento compressore"
+      },
+      "condensing_temperature": {
+        "name": "Temperatura di condensazione"
+      },
+      "evaporating_temperature": {
+        "name": "Temperatura di evaporazione"
+      },
+      "condenser_approach": {
+        "name": "Approach condensatore"
+      },
+      "suction_superheat": {
+        "name": "Surriscaldamento in aspirazione"
+      },
+      "health_status": {
+        "name": "Stato di salute",
+        "state": {
+          "ok": "OK",
+          "warning": "Avviso",
+          "alert": "Allarme"
+        }
+      }
+    },
+    "button": {
+      "reset_filter": {
+        "name": "Reset filtro"
+      }
+    },
+    "select": {
+      "dx_mode": {
+        "name": "Modo batteria DX",
+        "state": {
+          "auto": "Auto",
+          "cool": "Raffreddamento",
+          "heat": "Riscaldamento",
+          "off": "Spenta"
+        }
+      },
+      "mode_limit": {
+        "name": "Limite modalità",
+        "state": {
+          "cool": "Solo raffreddamento",
+          "heat": "Solo riscaldamento",
+          "none": "Nessun limite"
+        }
+      }
+    },
+    "fan": {
+      "erv": {
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "auto": "Auto",
+              "erv": "Recupero di calore",
+              "normal": "Bypass",
+              "sleep": "Notte (silenzioso)"
+            }
+          }
+        }
+      }
+    }
+  },
+  "services": {
+    "set_use_limit": {
+      "name": "Imposta limiti per l'ospite",
+      "description": "Limita l'intervallo di temperatura che il telecomando a parete dell'ospite può impostare sulle unità interne selezionate. I campi raffreddamento limitano la modalità raffreddamento, i campi riscaldamento la modalità riscaldamento. I campi omessi non cambiano.",
+      "fields": {
+        "cool_min": {
+          "name": "Raffreddamento min",
+          "description": "Setpoint di raffreddamento più basso che l'ospite può impostare."
+        },
+        "cool_max": {
+          "name": "Raffreddamento max",
+          "description": "Setpoint di raffreddamento più alto che l'ospite può impostare."
+        },
+        "heat_min": {
+          "name": "Riscaldamento min",
+          "description": "Setpoint di riscaldamento più basso che l'ospite può impostare."
+        },
+        "heat_max": {
+          "name": "Riscaldamento max",
+          "description": "Setpoint di riscaldamento più alto che l'ospite può impostare."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "command_failed": {
+      "message": "Invio del comando al DMS non riuscito: {error}"
+    },
+    "invalid_limits": {
+      "message": "Il minimo ({min}) non può essere più alto del massimo ({max})."
+    }
+  }
+}

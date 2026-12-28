@@ -2,17 +2,21 @@
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
+import pytest
 from homeassistant.components.diagnostics.const import REDACTED
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.samsung_dms.const import (
     CONF_HOST,
     CONF_PASSWORD,
     CONF_USERNAME,
+    DOMAIN,
 )
 from custom_components.samsung_dms.diagnostics import (
     async_get_config_entry_diagnostics,
@@ -52,3 +56,121 @@ async def test_diagnostics_redacts_credentials(
     assert data[CONF_PASSWORD] == REDACTED
     assert data[CONF_USERNAME] == REDACTED
     assert data[CONF_HOST] == "192.168.1.100"
+
+
+_UNIT_ADDR = "01.00.01"
+
+
+async def _setup_entry_with_unit(
+    hass: HomeAssistant, entry: MockConfigEntry, mock_client: MagicMock
+) -> str:
+    """Load an entry that reports one indoor unit; return its climate entity."""
+    mock_client.async_get_monitoring.return_value = [
+        {"addr": _UNIT_ADDR, "power": "off", "opMode": "cool", "setTemp": "24"}
+    ]
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    entity_id = er.async_get(hass).async_get_entity_id(
+        "climate", DOMAIN, f"{entry.entry_id}_{_UNIT_ADDR}"
+    )
+    assert entity_id is not None
+    return entity_id
+
+
+async def test_set_use_limit_rejects_min_above_max(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_client: MagicMock,
+) -> None:
+    """A minimum above the maximum is refused before touching the DMS."""
+    entity_id = await _setup_entry_with_unit(hass, mock_config_entry, mock_client)
+
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(
+            DOMAIN,
+            "set_use_limit",
+            {"entity_id": entity_id, "cool_min": 28, "cool_max": 22},
+            blocking=True,
+        )
+
+    mock_client.async_set_use_limits.assert_not_called()
+    assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
+
+
+async def test_set_use_limit_only_changes_the_owning_dms(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_client: MagicMock,
+) -> None:
+    """Two DMS with the same unit address: only the targeted one changes."""
+    entity_id = await _setup_entry_with_unit(hass, mock_config_entry, mock_client)
+    other = MockConfigEntry(
+        domain=DOMAIN,
+        title="Samsung DMS (192.168.1.101)",
+        data={**mock_config_entry.data, CONF_HOST: "192.168.1.101"},
+        unique_id="192.168.1.101",
+    )
+    await _setup_entry_with_unit(hass, other, mock_client)
+
+    await hass.services.async_call(
+        DOMAIN,
+        "set_use_limit",
+        {"entity_id": entity_id, "cool_min": 22},
+        blocking=True,
+    )
+
+    mock_client.async_set_use_limits.assert_awaited_once_with(
+        {_UNIT_ADDR: {"coolLowerTemp": "22.0"}}
+    )
+    for entry in (mock_config_entry, other):
+        assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_reset_filter_button_exists_for_indoor_units(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_client: MagicMock,
+) -> None:
+    """Every unit, not only the ERV, gets a working filter-reset button."""
+    await _setup_entry_with_unit(hass, mock_config_entry, mock_client)
+    button_id = er.async_get(hass).async_get_entity_id(
+        "button", DOMAIN, f"{mock_config_entry.entry_id}_{_UNIT_ADDR}_reset_filter"
+    )
+    assert button_id is not None
+
+    with patch("custom_components.samsung_dms.coordinator.CONFIRM_REFRESH_DELAYS", ()):
+        await hass.services.async_call(
+            "button", "press", {"entity_id": button_id}, blocking=True
+        )
+
+    mock_client.async_control.assert_awaited_once_with(
+        [_UNIT_ADDR], {"resetFilter": "true"}
+    )
+    assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
+
+
+async def test_no_reset_filter_button_for_ehs(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_client: MagicMock,
+) -> None:
+    """The EHS hydro unit has no air filter, so it gets no reset button."""
+    ehs_addr = "03.00.00"
+    mock_client.async_get_indoor_metadata.return_value = {
+        ehs_addr: {"indoor_type": "ehs"}
+    }
+    mock_client.async_get_monitoring.return_value = [
+        {"addr": ehs_addr, "power": "off", "opMode": "heat"}
+    ]
+    mock_config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert (
+        er.async_get(hass).async_get_entity_id(
+            "button", DOMAIN, f"{mock_config_entry.entry_id}_{ehs_addr}_reset_filter"
+        )
+        is None
+    )
+    assert await hass.config_entries.async_unload(mock_config_entry.entry_id)

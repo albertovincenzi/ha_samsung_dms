@@ -1,8 +1,8 @@
 # Samsung DMS2.5 — Local API Findings & Usage Guide
 
-**Device:** Samsung DMS2.5 (DVM AC central controller), branded **"***REMOVED***"**
+**Device:** Samsung DMS2.5 (DVM AC central controller)
 **Firmware:** 2.9.1.11
-**Address:** `https://192.168.1.100` (HTTPS/443, self‑signed cert)
+**Address:** `https://<dms-host>` (HTTPS/443, self‑signed cert)
 **Login:** admin account — credentials kept **out of this repo** (see your password manager / HA config).
 **Scope:** Reverse‑engineered local HTTP API — the same one the DMS web UI uses. This is the basis for the `custom_components/samsung_dms` Home Assistant integration.
 
@@ -14,22 +14,15 @@
 
 The DMS is a small embedded web server (Jetty/JSP) that fronts the whole DVM/VRF refrigerant network over a serial bus. Through one HTTP endpoint you can **read live state and telemetry for every unit** and **control them**:
 
-- **~30 indoor AC units** across 3 refrigerant systems (`01.00.xx`, `02.00.xx`, `04.00.xx`) — power, mode, setpoint, room temp, fan, vanes, fault/filter flags.
-- **1 EHS / hydro unit** (`03.00.00`) — domestic hot water **and** space‑heating (leaving‑water) control.
-- **1 ERV / energy‑recovery ventilator** (`02.00.09`) — ventilation mode + fan speed, CO₂ and air temperatures (read‑only tempering status).
-- **4 outdoor condensing units** — 3 VRF condensers (`01.00.00`, `02.00.00` "***REMOVED*** 2", `04.00.00` "***REMOVED*** 3") + 1 EHS mono (`03.00.00` "***REMOVED***", model *EHS MONO LOWTEMP*). Full **cycle/refrigerant telemetry** plus an **internal energy‑meter estimate** (`outdoorAccumPowerMeterValue`). This is the richest and most under‑used data on the box.
+- **~30 indoor AC units** across 3 refrigerant systems — power, mode, setpoint, room temp, fan, vanes, fault/filter flags.
+- **1 EHS / hydro unit** — domestic hot water **and** space‑heating (leaving‑water) control.
+- **1 ERV Plus / energy‑recovery ventilator** — ventilation mode, fan speed, DX coil mode, mode limit, filter reset; CO₂ and air temperatures.
+- **4 outdoor condensing units** — 3 VRF condensers + 1 EHS mono (model *EHS MONO LOWTEMP*). Full **cycle/refrigerant telemetry** plus an **internal energy‑meter estimate** (`outdoorAccumPowerMeterValue`). This is the richest and most under‑used data on the box.
 
 Everything is one account (`admin`), one serial gateway, no cloud. If HA can talk to it, so can any script on the LAN.
 
-### Live topology (2026‑07‑22)
-28 indoor units (10 ducted, 18 wall/RAC) named by hotel room, + 1 ERV ("***REMOVED***") + 1 EHS ("ACS"), across 4 refrigerant systems:
-
-| System | Outdoor | Units |
-|---|---|---|
-| `01.00.xx` | 01.00.00 (unnamed) | 201, 202, ***REMOVED***, ***REMOVED*** 1, 302, 304, 303, 301, ***REMOVED*** |
-| `02.00.xx` | 02.00.00 "***REMOVED*** 2" | ***REMOVED*** 2, 101–104, 401–404, **ERV "***REMOVED***"** (02.00.09) |
-| `04.00.xx` | 04.00.00 "***REMOVED*** 3" | ***REMOVED***/Camera 503/505/507, 501, 502, 504, 506 |
-| `03.00.xx` | 03.00.00 "***REMOVED***" | **EHS "ACS"** (03.00.00) — DHW + space heating |
+### Addressing
+Every unit has an address `SS.CC.NN` (system.channel.node). The units of one refrigerant circuit share `SS.CC`, and node `00` is that circuit's outdoor unit. The reference site had 28 indoor units (10 ducted, 18 wall/RAC), 1 ERV and 1 EHS on 4 refrigerant systems.
 
 ---
 
@@ -98,7 +91,7 @@ Credential validation the UI enforces (mirror it to avoid silent rejects): `admi
 
 ### 5.1 `getMonitoring` response shape
 ```json
-{ "indoorList": [ { "addr": "01.00.01", "nodeName": "...",
+{ "indoorList": [ { "addr": "SS.CC.NN", "nodeName": "...",
                     "child": [ { ...indoorDetail... } ] }, ... ] }
 ```
 Flatten `indoorList[i].child[0]` and keep `addr`.
@@ -124,7 +117,7 @@ Control POSTs go to `getMonitoring` with:
 ```xml
 <setDeviceControl><controlList><control>
   <controlValue>{one or more tags}</controlValue>
-  <addressList><address>01.00.01</address> … </addressList>
+  <addressList><address>SS.CC.NN</address> … </addressList>
 </control></controlList></setDeviceControl>
 ```
 - **Multiple `<address>`** = one command to many units (batch).
@@ -139,8 +132,9 @@ Control POSTs go to `getMonitoring` with:
 | Fan | `fanSpeed` | `low` `mid` `high` `auto` (`turbo` on some) |
 | Vanes | `airSwing_UD`, `airSwing_LR` | `true` / `false` (send both together) |
 | Remote lock | `remocon` | `true` (enabled) / `false` (locked) |
+| Reset filter | `resetFilter` | `true` — split, duct and ERV units; the EHS has no filter reset |
 
-### 6.2 EHS / hydro (`03.00.00`)
+### 6.2 EHS / hydro
 | Action | Control tag | Read‑back key |
 |---|---|---|
 | DHW power | `hotWaterSupplyPower` | same |
@@ -150,14 +144,23 @@ Control POSTs go to `getMonitoring` with:
 | Space‑heat setpoint (leaving water) | `setWaterOutTemp` | **`waterOutSetTemp`** |
 | Space‑heat power/mode | `power` / `operationMode` | `opMode` |
 
-### 6.3 ERV / ventilation (`02.00.09`)
-| Action | Control tag | Values |
+### 6.3 ERV Plus / ventilation (`indoorType` `pluserv`)
+Verified 2026‑12‑28 from the DMS web‑UI scripts (`RemoteControl.js`, `controlCom.js`, `Template.js`). The integration exposes all of them (fan, `select`, `button`), but none has been sent to the live unit yet. The mode‑limit read‑back key `controlMode` comes from the UI scripts, not from a live dump.
+
+| UI control (ERV Plus panel) | Message / control tag | Values |
 |---|---|---|
 | Power | `power` | `on` / `off` |
-| Ventilation mode | `ventilationMode` | `auto` `erv` `normal` `sleep` |
-| Ventilation fan | `ventilationFanSpeed` | `low` `mid` `high` `turbo` |
+| Ventilation mode (Auto / HeatEx / ByPass / Sleep) | `ventilationMode` | `auto` `erv` `normal` `sleep` |
+| Ventilation fan (Bassa / Alta / Turbo) | `ventilationFanSpeed` | `low` `high` `turbo` — **no `mid`** on this panel |
+| Reset filter | `resetFilter` | `true` (UI then clears `filterWarning`, `hepaFilterWarning`, `veryFineFilterWarning`) |
+| DX‑coil mode (Auto / Cool / OFF / Heat) | `operationMode` (read back as `opMode`) | `auto` `cool` `off` `heat` |
+| Mode limit (coolonly / heatonly / No limits) | **`setUseRestriction`** (see below) | `cool` `heat` `none` |
 
-> The ERV's `opMode`/`setTemp` are **read‑only** status (they mirror the connected circuit's cool/heat tempering); its panel "mode" buttons actually send `ventilationMode`.
+> Correction: the ERV Plus `opMode` is **not** read‑only. The panel sends it with the same `operationMode` tag as an indoor unit (ids `_btnAuto`/`_btnCool`/`_btnOff`/`_btnHeat` → value = id minus `_btn`, lower‑cased).
+
+**Mode limit message.** Any UI event whose name ends in `Res` switches the envelope: `setDeviceControl`→`setUseRestriction`, `controlList`→`restrictionList`, `control`→`restriction`. The mode limit body is `<operationMode><useMode>X</useMode><controlMode>X</controlMode></operationMode>` with X = `cool`/`heat`/`none`; the current value is read back as `controlMode`/`useMode`. The setpoint limits (`upDownMiniRes`) use the same envelope. The `<addressList>` follows the `<operationMode>` element inside each `<restriction>` (`controlCom.js` `indoorEvent`), and the message goes to the same `getMonitoring` URL as device controls.
+
+**All control tags the UI can send** (`controlCom.js` `optionEvent`): `resetFilter`, `operationMode`, `diffuserOpMode`, `fanSpeed`, `power`, `airFlow`, `airSwing_UD`, `airSwing_LR`, `remocon`, `useDischargeSetTemp`, `humanSensor`, `spi`, `alternativeMode`, `temperature`, `hotWaterSupplyPower`, `hotWaterSupplyMode`, `mdsOptDirection`, `mChillerModuleMCCMode`, `mChillerGroupMCCMode`, `mChillerSleep`, `snowDrift`, `mChillerWaterLaw`, `ventilationMode`, `ventilationFanSpeed`, `doValue`, `goOut`, `setDemand`; plus the `…Res` restriction messages above.
 
 ### 6.4 Control‑tag vs monitoring‑key mismatches (gotcha)
 The value you POST is read back under a **different** key for these. This matters for optimistic UI:
@@ -265,7 +268,7 @@ The indoor payload is far richer than the climate entity exposes. High‑value u
 > Set `DMS_USER`/`DMS_PASS` in your environment first (§2 — mind the case). `-k` accepts the self‑signed cert; `-c/-b` persist cookies.
 
 ```bash
-BASE=https://192.168.1.100
+BASE="https://${DMS_HOST:?set DMS_HOST to the DMS IP or hostname}"
 JAR=/tmp/dms.cookies
 # Supply credentials from your environment — do NOT hardcode them:
 #   export DMS_USER=admin DMS_PASS='...'   (mind the case!)
@@ -294,14 +297,14 @@ curl -sk -b "$JAR" "$BASE/dms2/getMonitoring?currentPage=main" \
 curl -sk -b "$JAR" "$BASE/dms2/getTreeView?currentPage=main" \
   --data "$(env "<treeInfoEx range='all'/>")" | python3 -m json.tool > /tmp/tree.json
 
-# 5) outdoor cycle telemetry (note the endpoint typo)
+# 5) outdoor cycle telemetry (note the endpoint typo) — one <outdoor> per treeOutDoor address from step 4
 curl -sk -b "$JAR" "$BASE/dms2/getControlMonitring" \
-  --data "$(env "<getCycleMonitoring><outdoorList><outdoor addr='01.00.00'/><outdoor addr='02.00.00'/><outdoor addr='04.00.00'/><outdoor addr='03.00.00'/></outdoorList><indoorList/></getCycleMonitoring>")" \
+  --data "$(env "<getCycleMonitoring><outdoorList><outdoor addr='SS.CC.00'/></outdoorList><indoorList/></getCycleMonitoring>")" \
   | python3 -m json.tool > /tmp/cycle.json
 
-# 6) CONTROL example — set 01.00.01 to cool @ 24°, medium fan (verify on a test unit first!)
+# 6) CONTROL example — set unit SS.CC.NN to cool @ 24°, medium fan (verify on a test unit first!)
 curl -sk -b "$JAR" "$BASE/dms2/getMonitoring?currentPage=main" \
-  --data "$(env '<setDeviceControl><controlList><control><controlValue><power>on</power><operationMode>cool</operationMode><setTemp>24.0</setTemp><fanSpeed>mid</fanSpeed></controlValue><addressList><address>01.00.01</address></addressList></control></controlList></setDeviceControl>')"
+  --data "$(env '<setDeviceControl><controlList><control><controlValue><power>on</power><operationMode>cool</operationMode><setTemp>24.0</setTemp><fanSpeed>mid</fanSpeed></controlValue><addressList><address>SS.CC.NN</address></addressList></control></controlList></setDeviceControl>')"
 ```
 
 Python: the integration's own client at `custom_components/samsung_dms/api.py` (`SamsungDMSClient`) is a clean, reusable async implementation — import it directly for scripting (it needs `aiohttp` + a `CookieJar(unsafe=True)` and TLS off).

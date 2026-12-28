@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 from time import monotonic
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.samsung_dms.api import SamsungDMSConnectionError
 from custom_components.samsung_dms.const import DOMAIN
 from custom_components.samsung_dms.coordinator import SamsungDMSCoordinator
 
@@ -98,3 +100,33 @@ def test_with_via_device_noop_without_parent(
     info = DeviceInfo(identifiers={(DOMAIN, "outdoor")})
     coordinator.with_via_device(info, "02.00.00")
     assert "via_device" not in info
+
+
+async def test_send_control_failure_reverts_optimistic_state(
+    coordinator: SamsungDMSCoordinator,
+) -> None:
+    """A failed command raises a HA error and drops the optimistic guess."""
+    coordinator.client.async_control = AsyncMock(
+        side_effect=SamsungDMSConnectionError("unreachable")
+    )
+    coordinator.async_set_updated_data({"a": {"addr": "a", "power": "off"}})
+
+    with pytest.raises(HomeAssistantError):
+        await coordinator.async_send_control(
+            "a", {"power": "on"}, optimistic={"power": "on"}
+        )
+
+    assert coordinator.data["a"]["power"] == "off"
+    assert "a" not in coordinator._optimistic
+
+
+async def test_set_use_limits_failure_raises_ha_error(
+    coordinator: SamsungDMSCoordinator,
+) -> None:
+    """A DMS failure on the use-limit form surfaces as a HA error."""
+    coordinator.client.async_set_use_limits = AsyncMock(
+        side_effect=SamsungDMSConnectionError("unreachable")
+    )
+
+    with pytest.raises(HomeAssistantError):
+        await coordinator.async_set_use_limits({"a": {"coolLowerTemp": "22.0"}})

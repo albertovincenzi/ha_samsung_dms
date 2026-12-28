@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
+from collections.abc import Awaitable, Callable
 from datetime import timedelta
+from functools import partial
 from time import monotonic
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
@@ -67,6 +70,9 @@ class SamsungDMSCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
         self._health_streak: dict[str, dict[str, Any]] = {}
         self._optimistic: dict[str, dict[str, Any]] = {}
         self._optimistic_until: dict[str, float] = {}
+        # The use-limit page is a whole-form read-modify-write: serialise it so
+        # two concurrent service calls cannot overwrite each other's changes.
+        self._use_limit_lock = asyncio.Lock()
 
     def device_type(self, addr: str) -> str:
         """Return the device class for an address.
@@ -219,6 +225,26 @@ class SamsungDMSCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
         across polls until the DMS confirms it, so the UI reflects the change
         without waiting for the device to catch up.
         """
+        await self._async_command(
+            addr, partial(self.client.async_control, [addr], control_values), optimistic
+        )
+
+    async def async_set_mode_limit(self, addr: str, mode: str) -> None:
+        """Limit the modes a unit may run in (``cool``/``heat``/``none``)."""
+        await self._async_command(
+            addr,
+            partial(self.client.async_set_mode_restriction, [addr], mode),
+            {"controlMode": mode},
+        )
+
+    async def _async_command(
+        self,
+        addr: str,
+        send: Callable[[], Awaitable[None]],
+        optimistic: dict[str, Any] | None,
+    ) -> None:
+        """Send a command with an optimistic overlay, then confirm by polling."""
+        previous = self.data
         if optimistic and self.data and addr in self.data:
             self._optimistic[addr] = {**self._optimistic.get(addr, {}), **optimistic}
             self._optimistic_until[addr] = monotonic() + OPTIMISTIC_TTL_SECONDS
@@ -226,7 +252,15 @@ class SamsungDMSCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
             patched[addr] = {**self.data[addr], **self._optimistic[addr]}
             self.async_set_updated_data(patched)
 
-        await self.client.async_control([addr], control_values)
+        try:
+            await send()
+        except SamsungDMSError as err:
+            # Drop the optimistic guess: the DMS never received the command.
+            if optimistic and previous is not None:
+                self._optimistic.pop(addr, None)
+                self._optimistic_until.pop(addr, None)
+                self.async_set_updated_data(previous)
+            raise _command_error(err) from err
         await self.async_request_refresh()
 
         # The DMS reflects a command a few seconds after it is issued. Poll
@@ -244,5 +278,18 @@ class SamsungDMSCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
         self, changes: dict[str, dict[str, str]]
     ) -> None:
         """Apply guest use-limit changes and refresh state."""
-        await self.client.async_set_use_limits(changes)
+        try:
+            async with self._use_limit_lock:
+                await self.client.async_set_use_limits(changes)
+        except SamsungDMSError as err:
+            raise _command_error(err) from err
         await self.async_request_refresh()
+
+
+def _command_error(err: SamsungDMSError) -> HomeAssistantError:
+    """Wrap a DMS failure in a translated error for the HA frontend."""
+    return HomeAssistantError(
+        translation_domain=DOMAIN,
+        translation_key="command_failed",
+        translation_placeholders={"error": str(err)},
+    )

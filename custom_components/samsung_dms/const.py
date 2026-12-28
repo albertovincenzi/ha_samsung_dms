@@ -88,6 +88,11 @@ DEFAULT_TANK_MAX_TEMP = 70.0
 
 # --- Energy-recovery ventilator (pluserv) -----------------------------------
 # Ordered slow->fast; maps to a HA fan percentage.
-VENT_SPEEDS = ["low", "mid", "high", "turbo"]
+# The ERV Plus panel on the DMS offers only these three (no "mid").
+VENT_SPEEDS = ["low", "high", "turbo"]
 # Ventilation operating modes -> HA fan preset modes.
 VENT_MODES = ["auto", "erv", "normal", "sleep"]
+# ERV Plus DX coil: control tag ``operationMode``, read back as ``opMode``.
+ERV_DX_MODES = ["auto", "cool", "heat", "off"]
+# ERV Plus mode limit: ``setUseRestriction``, read back as ``controlMode``.
+ERV_MODE_LIMITS = ["cool", "heat", "none"]

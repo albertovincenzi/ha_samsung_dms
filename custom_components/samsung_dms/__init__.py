@@ -3,14 +3,22 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
+from typing import Any
 
 import aiohttp
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import ATTR_ENTITY_ID, Platform
+from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall
-from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
+from homeassistant.exceptions import (
+    ConfigEntryAuthFailed,
+    ConfigEntryNotReady,
+    ServiceValidationError,
+)
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.service import async_extract_entity_ids
 
 from .api import (
     SamsungDMSAuthError,
@@ -36,6 +44,8 @@ PLATFORMS: list[Platform] = [
     Platform.SWITCH,
     Platform.BINARY_SENSOR,
     Platform.SENSOR,
+    Platform.BUTTON,
+    Platform.SELECT,
 ]
 
 SERVICE_SET_USE_LIMIT = "set_use_limit"
@@ -46,15 +56,24 @@ _LIMIT_FIELDS = {
     "heat_min": "heatLowerTemp",
     "heat_max": "heatUpperTemp",
 }
-_SET_USE_LIMIT_SCHEMA = vol.Schema(
-    {
-        vol.Required(ATTR_ENTITY_ID): cv.entity_ids,
-        vol.Optional("cool_min"): vol.Coerce(float),
-        vol.Optional("cool_max"): vol.Coerce(float),
-        vol.Optional("heat_min"): vol.Coerce(float),
-        vol.Optional("heat_max"): vol.Coerce(float),
-    }
+# Accepts entity_id, device_id and area_id targets.
+_SET_USE_LIMIT_SCHEMA = cv.make_entity_service_schema(
+    {vol.Optional(field): vol.Coerce(float) for field in _LIMIT_FIELDS}
 )
+
+
+def _validate_limits(data: Mapping[str, Any]) -> None:
+    """Reject a call whose minimum is above its maximum."""
+    for low, high in (("cool_min", "cool_max"), ("heat_min", "heat_max")):
+        if low in data and high in data and data[low] > data[high]:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="invalid_limits",
+                translation_placeholders={
+                    "min": str(data[low]),
+                    "max": str(data[high]),
+                },
+            )
 
 
 async def _async_register_services(hass: HomeAssistant) -> None:
@@ -63,6 +82,7 @@ async def _async_register_services(hass: HomeAssistant) -> None:
         return
 
     async def _handle_set_use_limit(call: ServiceCall) -> None:
+        _validate_limits(call.data)
         overrides = {
             form_field: f"{float(call.data[svc_field]):.1f}"
             for svc_field, form_field in _LIMIT_FIELDS.items()
@@ -70,21 +90,28 @@ async def _async_register_services(hass: HomeAssistant) -> None:
         }
         if not overrides:
             return
-        for entry in hass.config_entries.async_entries(DOMAIN):
-            coordinator = getattr(entry, "runtime_data", None)
-            if coordinator is None:
+        # Group the targets by DMS so each controller gets one form round-trip
+        # and a unit address is only ever changed on the DMS that owns it.
+        registry = er.async_get(hass)
+        changes: dict[str, dict[str, dict[str, str]]] = {}
+        for entity_id in await async_extract_entity_ids(hass, call):
+            entity = registry.async_get(entity_id)
+            state = hass.states.get(entity_id)
+            addr = state and state.attributes.get("address")
+            if entity is None or entity.platform != DOMAIN or not addr:
                 continue
-            changes: dict[str, dict[str, str]] = {}
-            for entity_id in call.data[ATTR_ENTITY_ID]:
-                state = hass.states.get(entity_id)
-                addr = state and state.attributes.get("address")
-                if addr:
-                    changes[addr] = dict(overrides)
-            if changes:
-                await coordinator.async_set_use_limits(changes)
+            changes.setdefault(entity.config_entry_id, {})[addr] = dict(overrides)
+        for entry_id, entry_changes in changes.items():
+            entry = hass.config_entries.async_get_entry(entry_id)
+            coordinator = getattr(entry, "runtime_data", None)
+            if coordinator is not None:
+                await coordinator.async_set_use_limits(entry_changes)
 
     hass.services.async_register(
-        DOMAIN, SERVICE_SET_USE_LIMIT, _handle_set_use_limit, schema=_SET_USE_LIMIT_SCHEMA
+        DOMAIN,
+        SERVICE_SET_USE_LIMIT,
+        _handle_set_use_limit,
+        schema=_SET_USE_LIMIT_SCHEMA,
     )
 
 

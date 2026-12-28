@@ -38,11 +38,25 @@ async def async_setup_entry(
     )
 
 
+def erv_device_info(coordinator: SamsungDMSCoordinator, addr: str) -> DeviceInfo:
+    """Return the shared device for every entity of one ERV."""
+    meta = coordinator.metadata.get(addr, {})
+    info = DeviceInfo(
+        identifiers={(DOMAIN, f"{coordinator.entry.entry_id}_{addr}")},
+        name=meta.get("name") or f"Samsung ERV {addr}",
+        manufacturer="Samsung",
+        model="Energy recovery ventilator",
+        sw_version=meta.get("version") or None,
+    )
+    return coordinator.with_via_device(info, addr)
+
+
 class SamsungDMSVentilator(CoordinatorEntity[SamsungDMSCoordinator], FanEntity):
     """A Samsung energy-recovery ventilator (ERV / pluserv)."""
 
     _attr_has_entity_name = True
     _attr_name = None
+    _attr_translation_key = "erv"  # translates the preset names
     _attr_preset_modes = VENT_MODES
     _attr_speed_count = len(VENT_SPEEDS)
     _attr_supported_features = (
@@ -58,16 +72,7 @@ class SamsungDMSVentilator(CoordinatorEntity[SamsungDMSCoordinator], FanEntity):
         super().__init__(coordinator)
         self._addr = addr
         self._attr_unique_id = f"{coordinator.entry.entry_id}_{addr}_erv"
-
-        meta = coordinator.metadata.get(addr, {})
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, f"{coordinator.entry.entry_id}_{addr}")},
-            name=meta.get("name") or f"Samsung ERV {addr}",
-            manufacturer="Samsung",
-            model="Energy recovery ventilator",
-            sw_version=meta.get("version") or None,
-        )
-        coordinator.with_via_device(self._attr_device_info, addr)
+        self._attr_device_info = erv_device_info(coordinator, addr)
 
     @property
     def _unit(self) -> dict[str, Any]:

@@ -25,12 +25,12 @@ from homeassistant.const import (
     UnitOfTemperature,
 )
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DEVICE_TYPE_PLUSERV, DOMAIN
+from .const import DEVICE_TYPE_PLUSERV
 from .coordinator import SamsungDMSCoordinator
+from .fan import erv_device_info
 from .outdoor import build_outdoor_sensors
 
 _INVALID_TEMP = -1000.0
@@ -107,6 +107,8 @@ SENSOR_TYPES: tuple[DMSSensorDescription, ...] = (
         source="opMode",
         translation_key="operating_mode",
         text=True,
+        device_class=SensorDeviceClass.ENUM,
+        options=["auto", "cool", "dry", "fan", "heat", "off"],
         entity_category=EntityCategory.DIAGNOSTIC,
     ),
 )
@@ -155,16 +157,7 @@ class SamsungDMSSensor(CoordinatorEntity[SamsungDMSCoordinator], SensorEntity):
         self._addr = addr
         self.entity_description = description
         self._attr_unique_id = f"{coordinator.entry.entry_id}_{addr}_{description.key}"
-
-        meta = coordinator.metadata.get(addr, {})
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, f"{coordinator.entry.entry_id}_{addr}")},
-            name=meta.get("name") or f"Samsung ERV {addr}",
-            manufacturer="Samsung",
-            model="Energy recovery ventilator",
-            sw_version=meta.get("version") or None,
-        )
-        coordinator.with_via_device(self._attr_device_info, addr)
+        self._attr_device_info = erv_device_info(coordinator, addr)
 
     @property
     def available(self) -> bool:
@@ -184,7 +177,10 @@ class SamsungDMSSensor(CoordinatorEntity[SamsungDMSCoordinator], SensorEntity):
             self.entity_description.source
         )
         if self.entity_description.text:
-            return raw if raw not in _TEXT_ABSENT else None
+            options = self.entity_description.options
+            if raw in _TEXT_ABSENT or (options and raw not in options):
+                return None
+            return raw
         value = _to_float(raw)
         if value is None:
             return None

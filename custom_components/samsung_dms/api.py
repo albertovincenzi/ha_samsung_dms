@@ -460,3 +460,21 @@ class SamsungDMSClient:
         )
         body = _envelope(payload)
         await self._post(PATH_MONITORING, body)
+
+    async def async_set_mode_restriction(
+        self, addresses: list[str], mode: str
+    ) -> None:
+        """Limit the modes a unit may run in: ``cool``, ``heat`` or ``none``.
+
+        This is what the DMS panel's coolonly / heatonly / No limits buttons
+        send: the control envelope, but as a ``setUseRestriction`` message.
+        The DMS reads the limit back as ``controlMode``.
+        """
+        payload = (
+            "<setUseRestriction><restrictionList><restriction>"
+            f"<operationMode><useMode>{mode}</useMode>"
+            f"<controlMode>{mode}</controlMode></operationMode>"
+            f"{_address_list(addresses)}"
+            "</restriction></restrictionList></setUseRestriction>"
+        )
+        await self._post(PATH_MONITORING, _envelope(payload))

@@ -22,16 +22,21 @@ Tested against DMS firmware `2.9.1.11`.
   - On/off, supply modes (standard / power / force)
   - Tank target & current temperature (tank limits respected)
   - Away mode (the DMS "go out" flag)
-- **Energy-recovery ventilators (pluserv) → `fan` + `sensor`s**
-  - On/off, fan speed (low / mid / high / turbo)
-  - Ventilation mode as preset (auto / erv / normal / sleep)
+- **Energy-recovery ventilators (pluserv) → `fan` + `select`s + `sensor`s**
+  - On/off, fan speed (low / high / turbo — the speeds the DMS panel offers)
+  - Ventilation mode as preset: Auto, Heat exchange (`erv`), Bypass (`normal`),
+    Sleep
+  - DX coil mode select (auto / cool / heat / off) — the coil tempers incoming
+    air; with an AC running it follows the AC mode, on its own it cannot heat
+    or cool (Samsung ERV Plus manual)
+  - Mode limit select (cool only / heat only / no limits)
   - CO₂, outdoor / air / intake-air temperature sensors (created only when the
     unit actually reports them)
-  - Read-only setpoint and operating-mode sensors — the ERV Plus tempers
-    incoming air, but its mode/setpoint follow the connected system and the DMS
-    exposes no way to control them, so they are surfaced as sensors, not a
-    thermostat
+  - Read-only setpoint and operating-mode sensors
 - **Per-unit `switch`** — remote-controller lock (disable the wall remote)
+- **Per-unit `button`** (split, duct and ERV; not the EHS) — reset filter
+  (clears the filter warning and the filter-hours counter, like the DMS panel
+  button)
 - **Per-unit `binary_sensor`s** — schedule active, **Fault** and **Filter**
   (both `problem` class, so they can trigger Home Assistant warnings directly;
   Filter = the unit's filter-hours alarm = cleaning due)
@@ -103,7 +108,7 @@ integration speaks the same protocol directly.
 ```xml
 <setDeviceControl><controlList><control>
   <controlValue><power>on</power><operationMode>cool</operationMode></controlValue>
-  <addressList><address>01.00.08</address></addressList>
+  <addressList><address>SS.CC.NN</address></addressList>
 </control></controlList></setDeviceControl>
 ```
 
