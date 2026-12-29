@@ -30,8 +30,11 @@ _ATM_BAR = 1.01325
 
 _INVALID = -999.0  # DMS uses -1000 for "not available"
 
-# Thresholds (cooling-mode, R410A).
-_DISCHARGE_WARN, _DISCHARGE_ALERT = 95.0, 110.0
+# Thresholds (R410A).
+# Discharge applies in every mode. In heating / DHW the condensing temperature
+# is 55-65 °C, so 95-100 °C discharge is normal (e.g. an EHS making hot water).
+# Warn only near the industry limit (~107 °C discharge line, Copeland).
+_DISCHARGE_WARN, _DISCHARGE_ALERT = 105.0, 110.0
 _IPM_WARN, _IPM_ALERT = 80.0, 90.0
 _APPROACH_WARN, _APPROACH_ALERT = 16.0, 24.0  # condenser fouling
 # Combined-suction superheat is NOT a reliable charge gauge on VRF (it mixes the

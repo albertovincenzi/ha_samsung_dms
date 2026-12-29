@@ -258,7 +258,7 @@ The indoor payload is far richer than the climate entity exposes. High‑value u
 - **Condensing / evaporating temperature** — saturation temp from high/low pressure.
 - **Condenser approach** = condensing temp − ambient → **dirty‑coil / airflow indicator** (warn ≥16 K, alert ≥24 K).
 - **Suction superheat** = suction − evaporating temp → floodback (low) / charge‑or‑EEV (high) hint. Coarse on VRF (mixed return gas), only extremes are actionable.
-- **Discharge / IPM overheat** thresholds (discharge warn 95 °C / alert 110 °C; IPM warn 80 / alert 90).
+- **Discharge / IPM overheat** thresholds (discharge warn 105 °C / alert 110 °C, in every mode; IPM warn 80 / alert 90).
 - Health verdict `ok`/`warning`/`alert` with hysteresis (only escalates at steady compressor speed ≥25 Hz).
 
 ---

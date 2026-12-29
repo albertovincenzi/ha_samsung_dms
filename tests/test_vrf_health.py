@@ -65,6 +65,21 @@ def test_high_discharge_temperature_alerts() -> None:
     assert any("discharge" in issue.lower() for issue in health.issues)
 
 
+def test_normal_heating_discharge_is_ok() -> None:
+    """98 °C discharge while making hot water is normal, not maintenance."""
+    health = assess_outdoor(
+        {"opMode": "heat", "comp1": "true", "dischargeTemp1": 98.0}
+    )
+    assert health.status == STATUS_OK
+    assert health.issues == ()
+
+
+def test_discharge_near_limit_warns() -> None:
+    """Discharge near the limit warns before the alert threshold."""
+    health = assess_outdoor({"comp1": "true", "dischargeTemp1": 106.0})
+    assert health.status == STATUS_WARNING
+
+
 def test_discharge_ignored_when_compressor_off() -> None:
     """Thermal limits only apply while the compressor runs."""
     health = assess_outdoor({"comp1": "false", "dischargeTemp1": 115.0})
