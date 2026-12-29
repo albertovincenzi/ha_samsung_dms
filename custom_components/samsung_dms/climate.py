@@ -103,7 +103,7 @@ class SamsungDMSClimate(CoordinatorEntity[SamsungDMSCoordinator], ClimateEntity)
 
     _attr_has_entity_name = True
     _attr_name = None
-    _attr_temperature_unit = UnitOfTemperature.CELSIUS
+    _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_target_temperature_step = 1.0
     _enable_turn_on_off_backwards_compatibility = False
 
@@ -127,8 +127,8 @@ class SamsungDMSClimate(CoordinatorEntity[SamsungDMSCoordinator], ClimateEntity)
             manufacturer="Samsung",
             model=model,
             sw_version=meta.get("version") or None,
+            via_device_id=coordinator.via_device_id(addr),
         )
-        coordinator.with_via_device(self._attr_device_info, addr)
 
         # Swing capability is static per unit: a vertical vane exists when the
         # DMS reports an actual airSwing_UD value ("null" means no vane); the
@@ -185,12 +185,12 @@ class SamsungDMSClimate(CoordinatorEntity[SamsungDMSCoordinator], ClimateEntity)
     # -- state ---------------------------------------------------------------
 
     @property
-    def current_temperature(self) -> float | None:
+    def native_current_temperature(self) -> float | None:
         """Return the room temperature."""
         return self._to_float(self._unit.get("roomTemp"))
 
     @property
-    def target_temperature(self) -> float | None:
+    def native_target_temperature(self) -> float | None:
         """Return the setpoint."""
         return self._to_float(self._unit.get("setTemp"))
 
@@ -359,7 +359,7 @@ class SamsungDMSWaterOutClimate(
 
     _attr_has_entity_name = True
     _attr_translation_key = "space_heating"
-    _attr_temperature_unit = UnitOfTemperature.CELSIUS
+    _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_target_temperature_step = 1.0
     _enable_turn_on_off_backwards_compatibility = False
 
@@ -377,8 +377,8 @@ class SamsungDMSWaterOutClimate(
             manufacturer="Samsung",
             model="EHS / hydro unit",
             sw_version=meta.get("version") or None,
+            via_device_id=coordinator.via_device_id(addr),
         )
-        coordinator.with_via_device(self._attr_device_info, addr)
 
     @property
     def _unit(self) -> dict[str, Any]:
@@ -417,12 +417,12 @@ class SamsungDMSWaterOutClimate(
         return HVACMode.COOL if unit.get("opMode") == "cool" else HVACMode.HEAT
 
     @property
-    def current_temperature(self) -> float | None:
+    def native_current_temperature(self) -> float | None:
         """Return the current leaving-water temperature."""
         return self._to_float(self._unit.get("waterOutCurrentTemp"))
 
     @property
-    def target_temperature(self) -> float | None:
+    def native_target_temperature(self) -> float | None:
         """Return the leaving-water setpoint."""
         return self._to_float(self._unit.get(_WATEROUT_SET_FIELD))
 

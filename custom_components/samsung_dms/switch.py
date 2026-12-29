@@ -50,8 +50,8 @@ class SamsungDMSRemoteLock(CoordinatorEntity[SamsungDMSCoordinator], SwitchEntit
             identifiers={(DOMAIN, f"{coordinator.entry.entry_id}_{addr}")},
             name=meta.get("name") or f"Samsung {addr}",
             manufacturer="Samsung",
+            via_device_id=coordinator.via_device_id(addr),
         )
-        coordinator.with_via_device(self._attr_device_info, addr)
 
     @property
     def _unit(self) -> dict[str, Any]:

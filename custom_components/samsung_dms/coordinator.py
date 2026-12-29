@@ -13,7 +13,7 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
-from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
@@ -99,16 +99,21 @@ class SamsungDMSCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
             return None
         return parent
 
-    def with_via_device(self, info: DeviceInfo, addr: str) -> DeviceInfo:
-        """Attach a ``via_device`` link to the unit's outdoor unit, if any.
+    def via_device_id(self, addr: str) -> str | None:
+        """Return the registry id of the unit's outdoor device, if any.
 
         Nests indoor units, ERVs and the EHS under their condensing unit in the
-        HA device tree. Left untouched when the parent is unknown.
+        HA device tree. Setup registers every outdoor device before the
+        platforms, so a known parent is always found.
         """
         parent = self.outdoor_parent(addr)
-        if parent is not None:
-            info["via_device"] = (DOMAIN, f"{self.entry.entry_id}_outdoor_{parent}")
-        return info
+        if parent is None:
+            return None
+        return dr.async_get_device_id_by_identifier(
+            self.hass,
+            (DOMAIN, f"{self.entry.entry_id}_outdoor_{parent}"),
+            config_entry_id=self.entry.entry_id,
+        )
 
     async def async_load_metadata(self) -> None:
         """Load per-unit labels/models and outdoor addresses once at setup."""

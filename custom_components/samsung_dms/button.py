@@ -43,13 +43,11 @@ class SamsungDMSFilterReset(CoordinatorEntity[SamsungDMSCoordinator], ButtonEnti
         self._attr_unique_id = f"{coordinator.entry.entry_id}_{addr}_reset_filter"
         # Same device as the unit's other entities (see binary_sensor.py).
         meta = coordinator.metadata.get(addr, {})
-        self._attr_device_info = coordinator.with_via_device(
-            DeviceInfo(
-                identifiers={(DOMAIN, f"{coordinator.entry.entry_id}_{addr}")},
-                name=meta.get("name") or f"Samsung {addr}",
-                manufacturer="Samsung",
-            ),
-            addr,
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, f"{coordinator.entry.entry_id}_{addr}")},
+            name=meta.get("name") or f"Samsung {addr}",
+            manufacturer="Samsung",
+            via_device_id=coordinator.via_device_id(addr),
         )
 
     @property

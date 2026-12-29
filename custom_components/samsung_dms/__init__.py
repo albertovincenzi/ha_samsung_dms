@@ -17,6 +17,7 @@ from homeassistant.exceptions import (
     ServiceValidationError,
 )
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.service import async_extract_entity_ids
 
@@ -34,6 +35,7 @@ from .const import (
     DOMAIN,
 )
 from .coordinator import SamsungDMSCoordinator
+from .outdoor import outdoor_device_info
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -94,7 +96,7 @@ async def _async_register_services(hass: HomeAssistant) -> None:
         # and a unit address is only ever changed on the DMS that owns it.
         registry = er.async_get(hass)
         changes: dict[str, dict[str, dict[str, str]]] = {}
-        for entity_id in await async_extract_entity_ids(hass, call):
+        for entity_id in await async_extract_entity_ids(call):
             entity = registry.async_get(entity_id)
             state = hass.states.get(entity_id)
             addr = state and state.attributes.get("address")
@@ -156,6 +158,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # ``session.close`` is a coroutine function; HA awaits it during unload.
     entry.async_on_unload(session.close)
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
+
+    # Child devices link to their outdoor unit by registry id, so the outdoor
+    # devices must exist before any platform builds its entities.
+    device_registry = dr.async_get(hass)
+    for addr in coordinator.outdoor_addrs:
+        device_registry.async_get_or_create_from_info(
+            config_entry_id=entry.entry_id,
+            device_info=outdoor_device_info(coordinator, addr),
+        )
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await _async_register_services(hass)

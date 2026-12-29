@@ -1,4 +1,6 @@
-# Test dependencies. pytest-homeassistant-custom-component pins a matching
-# Home Assistant release, so this single dependency pulls in HA + pytest tooling.
-pytest-homeassistant-custom-component
+# Test dependencies. pytest-homeassistant (published by Home Assistant core)
+# pins the matching Home Assistant release, so it pulls in HA + pytest tooling.
+# The bluetooth extra pins habluetooth to the version HA expects; without it the
+# resolver picks a newer one and every test errors at setup.
+pytest-homeassistant[bluetooth]
 pytest-cov

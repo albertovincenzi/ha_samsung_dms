@@ -6,7 +6,7 @@ from collections.abc import Generator
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.samsung_dms.const import (
     CONF_HOST,
@@ -15,17 +15,6 @@ from custom_components.samsung_dms.const import (
     CONF_VERIFY_SSL,
     DOMAIN,
 )
-
-pytest_plugins = "pytest_homeassistant_custom_component"
-
-
-@pytest.fixture(autouse=True)
-def auto_enable_custom_integrations(
-    enable_custom_integrations: None,
-) -> Generator[None, None, None]:
-    """Enable loading of the samsung_dms custom component in every test."""
-    yield
-
 
 ENTRY_DATA = {
     CONF_HOST: "192.168.1.100",

@@ -58,6 +58,9 @@ Tested against DMS firmware `2.9.1.11`.
 
 ## Installation
 
+Requires Home Assistant **2026.12** or newer. On older releases, stay on
+v0.8.0.
+
 ### HACS (custom repository)
 
 1. HACS → Integrations → ⋮ → *Custom repositories*.

@@ -8,8 +8,8 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers.device_registry import DeviceInfo
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from homeassistant.helpers import device_registry as dr
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.samsung_dms.api import SamsungDMSConnectionError
 from custom_components.samsung_dms.const import DOMAIN
@@ -80,26 +80,25 @@ def test_outdoor_parent(
     assert coordinator.outdoor_parent(addr) == expected
 
 
-def test_with_via_device_links_to_parent(
-    coordinator: SamsungDMSCoordinator,
+def test_via_device_id_links_to_parent(
+    hass: HomeAssistant, coordinator: SamsungDMSCoordinator
 ) -> None:
-    """A child unit gets a via_device pointing at its outdoor unit."""
+    """A child unit links to the registry id of its outdoor unit."""
     coordinator.outdoor_addrs = ["02.00.00"]
-    info = DeviceInfo(identifiers={(DOMAIN, "child")})
-    coordinator.with_via_device(info, "02.00.09")
-
     entry_id = coordinator.entry.entry_id
-    assert info["via_device"] == (DOMAIN, f"{entry_id}_outdoor_02.00.00")
+    outdoor = dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry_id,
+        identifiers={(DOMAIN, f"{entry_id}_outdoor_02.00.00")},
+    )
+    assert coordinator.via_device_id("02.00.09") == outdoor.id
 
 
-def test_with_via_device_noop_without_parent(
+def test_via_device_id_none_without_parent(
     coordinator: SamsungDMSCoordinator,
 ) -> None:
-    """No via_device key is added when there is no distinct parent."""
+    """There is no link when the unit has no distinct parent."""
     coordinator.outdoor_addrs = ["02.00.00"]
-    info = DeviceInfo(identifiers={(DOMAIN, "outdoor")})
-    coordinator.with_via_device(info, "02.00.00")
-    assert "via_device" not in info
+    assert coordinator.via_device_id("02.00.00") is None
 
 
 async def test_send_control_failure_reverts_optimistic_state(

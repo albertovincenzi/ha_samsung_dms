@@ -41,14 +41,14 @@ async def async_setup_entry(
 def erv_device_info(coordinator: SamsungDMSCoordinator, addr: str) -> DeviceInfo:
     """Return the shared device for every entity of one ERV."""
     meta = coordinator.metadata.get(addr, {})
-    info = DeviceInfo(
+    return DeviceInfo(
         identifiers={(DOMAIN, f"{coordinator.entry.entry_id}_{addr}")},
         name=meta.get("name") or f"Samsung ERV {addr}",
         manufacturer="Samsung",
         model="Energy recovery ventilator",
         sw_version=meta.get("version") or None,
+        via_device_id=coordinator.via_device_id(addr),
     )
-    return coordinator.with_via_device(info, addr)
 
 
 class SamsungDMSVentilator(CoordinatorEntity[SamsungDMSCoordinator], FanEntity):

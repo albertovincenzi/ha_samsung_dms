@@ -49,7 +49,7 @@ class SamsungDMSWaterHeater(
 
     _attr_has_entity_name = True
     _attr_name = None
-    _attr_temperature_unit = UnitOfTemperature.CELSIUS
+    _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_operation_list = [STATE_OFF, *DHW_MODES]
     _attr_supported_features = (
         WaterHeaterEntityFeature.TARGET_TEMPERATURE
@@ -71,8 +71,8 @@ class SamsungDMSWaterHeater(
             manufacturer="Samsung",
             model="EHS / hydro unit",
             sw_version=meta.get("version") or None,
+            via_device_id=coordinator.via_device_id(addr),
         )
-        coordinator.with_via_device(self._attr_device_info, addr)
 
     @property
     def _unit(self) -> dict[str, Any]:
@@ -92,12 +92,12 @@ class SamsungDMSWaterHeater(
         return super().available and self._addr in self.coordinator.data
 
     @property
-    def current_temperature(self) -> float | None:
+    def native_current_temperature(self) -> float | None:
         """Return the current tank temperature."""
         return self._to_float(self._unit.get("currentHotWaterSupplyTemp"))
 
     @property
-    def target_temperature(self) -> float | None:
+    def native_target_temperature(self) -> float | None:
         """Return the DHW setpoint."""
         return self._to_float(self._unit.get("setHotWaterSupplyTemp"))
 

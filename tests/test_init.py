@@ -9,8 +9,9 @@ from homeassistant.components.diagnostics.const import REDACTED
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.samsung_dms.const import (
     CONF_HOST,
@@ -76,6 +77,37 @@ async def _setup_entry_with_unit(
     )
     assert entity_id is not None
     return entity_id
+
+
+async def test_unit_device_nests_under_outdoor_unit(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_client: MagicMock,
+) -> None:
+    """Setup registers the outdoor unit first, so the indoor device links to it."""
+    mock_client.async_get_outdoor_addresses.return_value = ["01.00.00"]
+    entity_id = await _setup_entry_with_unit(hass, mock_config_entry, mock_client)
+
+    devices = dr.async_get(hass)
+    outdoor = devices.async_get_device_by_identifier(
+        (DOMAIN, f"{mock_config_entry.entry_id}_outdoor_01.00.00"),
+        mock_config_entry.entry_id,
+    )
+    unit = devices.async_get(er.async_get(hass).async_get(entity_id).device_id)
+    assert outdoor is not None
+    assert unit.via_device_id == outdoor.id
+    assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
+
+
+async def test_climate_reports_native_setpoint(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_client: MagicMock,
+) -> None:
+    """The setpoint reaches the state through the native_* properties."""
+    entity_id = await _setup_entry_with_unit(hass, mock_config_entry, mock_client)
+    assert hass.states.get(entity_id).attributes["temperature"] == 24
+    assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
 
 
 async def test_set_use_limit_rejects_min_above_max(
