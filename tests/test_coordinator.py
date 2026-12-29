@@ -67,7 +67,7 @@ def test_apply_optimistic_no_overrides_is_passthrough(
     ("addr", "expected"),
     [
         ("02.00.09", "02.00.00"),  # child of a known outdoor unit
-        ("02.00.00", None),        # the outdoor unit itself -> no self-link
+        ("02.00.00", "02.00.00"),  # indoor unit at node 00, same circuit
         ("99.99.09", None),        # parent not among known outdoor units
         ("not-an-addr", None),     # malformed address
     ],
@@ -96,9 +96,9 @@ def test_via_device_id_links_to_parent(
 def test_via_device_id_none_without_parent(
     coordinator: SamsungDMSCoordinator,
 ) -> None:
-    """There is no link when the unit has no distinct parent."""
+    """There is no link when the outdoor unit is unknown."""
     coordinator.outdoor_addrs = ["02.00.00"]
-    assert coordinator.via_device_id("02.00.00") is None
+    assert coordinator.via_device_id("99.99.09") is None
 
 
 async def test_send_control_failure_reverts_optimistic_state(

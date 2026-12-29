@@ -88,16 +88,16 @@ class SamsungDMSCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
 
         DMS addresses are ``system.channel.node``; every unit on a refrigerant
         circuit shares the ``system.channel`` prefix with its outdoor unit,
-        whose node is ``00``. Returns ``None`` when no distinct outdoor unit is
-        known (so we never link a device to itself or to a missing parent).
+        whose node is ``00``. Indoor and outdoor addresses are separate
+        namespaces, so an indoor unit at node ``00`` still belongs to the
+        outdoor unit with the same address. Returns ``None`` when that outdoor
+        unit is unknown.
         """
         parts = addr.split(".")
         if len(parts) != 3:
             return None
         parent = f"{parts[0]}.{parts[1]}.00"
-        if parent == addr or parent not in self.outdoor_addrs:
-            return None
-        return parent
+        return parent if parent in self.outdoor_addrs else None
 
     def via_device_id(self, addr: str) -> str | None:
         """Return the registry id of the unit's outdoor device, if any.
