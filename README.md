@@ -39,7 +39,7 @@ Tested against DMS firmware `2.9.1.11`.
   button)
 - **Per-unit `binary_sensor`s** — schedule active, **Fault** and **Filter**
   (both `problem` class, so they can trigger Home Assistant warnings directly;
-  Filter = the unit's filter-hours alarm = cleaning due)
+  Filter = the unit's filter-hours alarm = cleaning due; not on the EHS)
 - **Outdoor units → a diagnostic device** with a VRF health readout:
   - Raw cycle telemetry: outside / discharge / IPM temperature, high & low
     pressure, compressor current, frequency and run-hours

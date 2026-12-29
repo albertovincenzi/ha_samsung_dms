@@ -1,7 +1,8 @@
 """Binary sensor platform for Samsung DMS.
 
 Per indoor/EHS/ERV unit: schedule-active, fault, and filter-cleaning
-indicators. Plus the outdoor-unit running / comm-error / maintenance sensors.
+indicators (no filter on the EHS). Plus the outdoor-unit running /
+comm-error / maintenance sensors.
 The fault and filter sensors use the ``problem`` device class so they can drive
 Home Assistant warnings directly.
 """
@@ -20,11 +21,12 @@ from homeassistant.components.binary_sensor import (
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN
+from .const import DEVICE_TYPE_EHS, DOMAIN
 from .coordinator import SamsungDMSCoordinator
 from .outdoor import build_outdoor_binary_sensors
 
@@ -34,6 +36,7 @@ class DMSBinaryDescription(BinarySensorEntityDescription):
     """Describes a per-unit binary sensor."""
 
     is_on_fn: Callable[[dict[str, Any]], bool]
+    skip_device_types: frozenset[str] = frozenset()
 
 
 UNIT_BINARY_SENSORS: tuple[DMSBinaryDescription, ...] = (
@@ -56,6 +59,8 @@ UNIT_BINARY_SENSORS: tuple[DMSBinaryDescription, ...] = (
         device_class=BinarySensorDeviceClass.PROBLEM,
         icon="mdi:air-filter",
         is_on_fn=lambda u: u.get("filterWarning") == "true",
+        # The EHS hydro unit has no air filter (no reset button either).
+        skip_device_types=frozenset({DEVICE_TYPE_EHS}),
     ),
 )
 
@@ -67,11 +72,17 @@ async def async_setup_entry(
 ) -> None:
     """Set up per-unit and outdoor binary sensors."""
     coordinator: SamsungDMSCoordinator = entry.runtime_data
-    entities: list[BinarySensorEntity] = [
-        SamsungDMSUnitBinary(coordinator, addr, description)
-        for addr in coordinator.data
-        for description in UNIT_BINARY_SENSORS
-    ]
+    registry = er.async_get(hass)
+    entities: list[BinarySensorEntity] = []
+    for addr in coordinator.data:
+        for description in UNIT_BINARY_SENSORS:
+            if coordinator.device_type(addr) not in description.skip_device_types:
+                entities.append(SamsungDMSUnitBinary(coordinator, addr, description))
+            elif stale := registry.async_get_entity_id(
+                "binary_sensor", DOMAIN, f"{entry.entry_id}_{addr}_{description.key}"
+            ):
+                # Created by an older version; this unit has no such sensor.
+                registry.async_remove(stale)
     entities.extend(build_outdoor_binary_sensors(coordinator))
     async_add_entities(entities)
 

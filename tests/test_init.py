@@ -187,8 +187,12 @@ async def test_no_reset_filter_button_for_ehs(
     mock_config_entry: MockConfigEntry,
     mock_client: MagicMock,
 ) -> None:
-    """The EHS hydro unit has no air filter, so it gets no reset button."""
+    """The EHS hydro unit has no air filter: no reset button, no filter sensor.
+
+    A filter sensor left by an older version is removed from the registry.
+    """
     ehs_addr = "03.00.00"
+    prefix = f"{mock_config_entry.entry_id}_{ehs_addr}"
     mock_client.async_get_indoor_metadata.return_value = {
         ehs_addr: {"indoor_type": "ehs"}
     }
@@ -196,13 +200,14 @@ async def test_no_reset_filter_button_for_ehs(
         {"addr": ehs_addr, "power": "off", "opMode": "heat"}
     ]
     mock_config_entry.add_to_hass(hass)
+    registry = er.async_get(hass)
+    stale = registry.async_get_or_create(
+        "binary_sensor", DOMAIN, f"{prefix}_filter", config_entry=mock_config_entry
+    )
     assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
     await hass.async_block_till_done()
 
-    assert (
-        er.async_get(hass).async_get_entity_id(
-            "button", DOMAIN, f"{mock_config_entry.entry_id}_{ehs_addr}_reset_filter"
-        )
-        is None
-    )
+    assert not registry.async_get_entity_id("button", DOMAIN, f"{prefix}_reset_filter")
+    assert registry.async_get(stale.entity_id) is None
+    assert registry.async_get_entity_id("binary_sensor", DOMAIN, f"{prefix}_fault")
     assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
